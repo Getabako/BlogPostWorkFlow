@@ -73,8 +73,8 @@ def generate_calendar_with_gemini(
 3. **概要**: 記事の簡単な説明（100文字程度）
 4. **セクション**: 記事の構成（3〜5セクション）
    - 各セクションには見出しと内容の概要を記載
-   - 各セクションに画像が必要かどうかを示す
-5. **画像プロンプト**: 画像が必要なセクションには、画像生成用の詳細なプロンプトを記載
+   - **重要: すべてのセクションに画像が必要です**
+   - **重要: すべてのセクションに詳細な画像生成プロンプトを含めてください**
 
 ## 出力形式
 必ずJSON配列形式で出力してください：
@@ -91,7 +91,13 @@ def generate_calendar_with_gemini(
         "heading": "セクション見出し",
         "content": "セクションの内容概要",
         "image_needed": true,
-        "image_prompt": "詳細な画像生成プロンプト（キャラクター名も含む）"
+        "image_prompt": "詳細な画像生成プロンプト（キャラクター名、シーン、雰囲気を含む）"
+      }},
+      {{
+        "heading": "セクション見出し2",
+        "content": "セクションの内容概要2",
+        "image_needed": true,
+        "image_prompt": "詳細な画像生成プロンプト（キャラクター名、シーン、雰囲気を含む）"
       }}
     ]
   }}
@@ -101,9 +107,12 @@ def generate_calendar_with_gemini(
 ## 重要な制約
 - ビジネスの内容に関連した記事を作成すること
 - キャラクターがいる場合は、記事にキャラクターを登場させること
-- 画像プロンプトには、キャラクター名とその特徴を含めること
+- **必須**: すべてのセクションで "image_needed": true を設定すること
+- **必須**: すべてのセクションに詳細な "image_prompt" を含めること
+- 画像プロンプトには、キャラクター名、具体的なシーン描写、雰囲気を含めること
 - 既存の投稿と重複しないテーマを選ぶこと
 - JSONのみを出力し、説明文は不要です
+- JSON以外のテキストは絶対に出力しないでください
 """
 
     # Gemini APIリクエスト
@@ -148,6 +157,24 @@ def generate_calendar_with_gemini(
 
                 # JSONをパース
                 calendar_data = json.loads(json_str)
+
+                # バリデーション: すべてのセクションに画像情報があるか確認
+                valid = True
+                for day_data in calendar_data:
+                    for section in day_data.get('sections', []):
+                        if not section.get('image_needed'):
+                            print(f"    ⚠ Day {day_data.get('day')}: セクション「{section.get('heading')}」に image_needed がありません")
+                            section['image_needed'] = True  # 自動で追加
+                            valid = False
+                        if not section.get('image_prompt'):
+                            print(f"    ⚠ Day {day_data.get('day')}: セクション「{section.get('heading')}」に image_prompt がありません")
+                            # デフォルトのプロンプトを生成
+                            section['image_prompt'] = f"{section.get('heading', '')}のイラスト。明るく、プロフェッショナルな雰囲気で。"
+                            valid = False
+
+                if not valid:
+                    print("    ⚠ 一部のセクションに画像情報が不足していたため、自動で補完しました")
+
                 return calendar_data
 
         return None
