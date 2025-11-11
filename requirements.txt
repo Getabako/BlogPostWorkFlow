@@ -3,8 +3,8 @@
 # Markdown処理
 markdown>=3.5.0
 
-# Gemini API (画像生成用)
-google-generativeai>=0.3.0
+# Gemini API (Imagen 3画像生成用)
+google-genai>=0.2.0
 
 # 画像処理 (プレースホルダー生成用)
 Pillow>=10.0.0
