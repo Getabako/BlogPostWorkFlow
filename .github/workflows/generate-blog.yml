@@ -1,0 +1,71 @@
+name: ブログ記事自動生成
+
+on:
+  workflow_dispatch:
+    inputs:
+      blog_prompt:
+        description: 'ブログ記事のプロンプト（どんな内容のブログを作りたいか記入してください）'
+        required: true
+        type: string
+      article_title:
+        description: '記事のタイトル（オプション：空欄の場合は自動生成）'
+        required: false
+        type: string
+
+jobs:
+  generate-blog:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Pythonセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 依存関係インストール
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: ブログ記事内容生成
+        env:
+          BLOG_PROMPT: ${{ inputs.blog_prompt }}
+          ARTICLE_TITLE: ${{ inputs.article_title }}
+        run: |
+          python scripts/generate_article.py
+
+      - name: 画像プロンプト生成
+        run: |
+          python scripts/generate_image_prompts.py
+
+      - name: 画像生成
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python scripts/generate_images.py
+
+      - name: HTML変換
+        run: |
+          python scripts/convert_to_html.py
+
+      - name: 生成ファイルをアーティファクトとして保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: blog-post-${{ github.run_number }}
+          path: |
+            output/*.md
+            output/*.html
+            output/images/*.png
+          retention-days: 30
+
+      - name: 結果をコミット（オプション）
+        if: github.event.inputs.commit_result == 'true'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add output/
+          git commit -m "🤖 自動生成: ブログ記事 #${{ github.run_number }}" || echo "変更なし"
+          git push
