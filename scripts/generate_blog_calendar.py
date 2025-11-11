@@ -227,6 +227,15 @@ def main():
         print(f"\n📅 Day {day_data['day']}: {day_data['title']}")
         print(f"   {day_data['summary']}")
 
+        # セクションごとの画像情報を表示
+        image_count = 0
+        for section in day_data.get('sections', []):
+            if section.get('image_needed', False):
+                image_count += 1
+                print(f"   🖼️  {section['heading']}: {section.get('image_prompt', '(なし)')[:60]}...")
+
+        print(f"   画像数: {image_count}枚")
+
 
 if __name__ == "__main__":
     main()
