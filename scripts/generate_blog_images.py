@@ -2,6 +2,7 @@
 """
 ブログ画像生成スクリプト
 gemini-2.5-flash-imageを使用して、カレンダーから画像を生成します
+WorkFlow_originの実装を正確に再現
 """
 
 import os
@@ -32,12 +33,12 @@ def generate_image_with_gemini(
     api_key=None,
     aspect_ratio="16:9"
 ):
-    """gemini-2.5-flash-imageで画像を生成"""
+    """gemini-2.5-flash-imageで画像を生成（WorkFlow_origin実装）"""
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={api_key}"
 
     # リクエストのパーツを構築
-    parts = [{"text": prompt}]
+    parts = []
 
     # キャラクター画像がある場合は追加（Image-to-Image）
     temperature = 1.0
@@ -47,8 +48,8 @@ def generate_image_with_gemini(
         mime_type = 'image/jpeg' if ext in ['.jpg', '.jpeg'] else 'image/png'
 
         parts.append({
-            "inline_data": {
-                "mime_type": mime_type,
+            "inlineData": {
+                "mimeType": mime_type,
                 "data": image_base64
             }
         })
@@ -57,6 +58,10 @@ def generate_image_with_gemini(
     else:
         print(f"    → Text-to-Image モード（temperature={temperature}）")
 
+    # プロンプトを追加
+    parts.append({"text": prompt})
+
+    # リクエストボディ
     payload = {
         "contents": [{
             "parts": parts
@@ -69,25 +74,36 @@ def generate_image_with_gemini(
     }
 
     try:
-        response = requests.post(url, json=payload, timeout=60)
-        response.raise_for_status()
+        response = requests.post(
+            url,
+            headers={'Content-Type': 'application/json'},
+            json=payload,
+            timeout=60
+        )
+
+        if not response.ok:
+            error_text = response.text
+            print(f"    ✗ API Error {response.status_code}: {error_text[:200]}")
+            return None
+
         result = response.json()
 
-        # レスポンスから画像データを抽出
+        # レスポンスから画像データを抽出（WorkFlow_origin形式）
         if 'candidates' in result and len(result['candidates']) > 0:
             candidate = result['candidates'][0]
             if 'content' in candidate and 'parts' in candidate['content']:
                 for part in candidate['content']['parts']:
-                    if 'inline_data' in part:
-                        image_base64 = part['inline_data']['data']
+                    if 'inlineData' in part and 'data' in part['inlineData']:
+                        image_base64 = part['inlineData']['data']
                         image_bytes = base64.b64decode(image_base64)
                         return image_bytes
 
         print(f"    ✗ 画像が生成されませんでした")
+        print(f"    レスポンス: {json.dumps(result, ensure_ascii=False)[:300]}")
         return None
 
     except Exception as e:
-        print(f"    ✗ API エラー: {e}")
+        print(f"    ✗ Exception: {e}")
         return None
 
 
@@ -147,7 +163,7 @@ def generate_images_from_calendar(calendar_data, characters_data, api_key):
                 with open(output_path, 'wb') as f:
                     f.write(image_bytes)
 
-                print(f"      ✓ 保存: {filename}")
+                print(f"      ✓ 保存: {filename} ({len(image_bytes)} bytes)")
 
                 generated_images.append({
                     "day": day_num,
