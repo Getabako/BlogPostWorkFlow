@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """
-Markdown→HTML変換スクリプト
-生成されたMarkdownをリッチなデザインのHTMLに変換します
+ブログHTML生成スクリプト
+カレンダーと画像を統合してリッチなHTMLを生成します
 """
 
 import os
 import json
 from pathlib import Path
-import markdown
 from datetime import datetime
 
 
-def get_inline_css() -> str:
-    """
-    HTMLに統合するCSSスタイル
-    モダンでリッチなデザイン
-    """
+def get_inline_css():
+    """HTMLに統合するCSSスタイル"""
     return """
     * {
         margin: 0;
@@ -65,27 +61,28 @@ def get_inline_css() -> str:
         padding: 3rem 2.5rem;
     }
 
-    .content h2 {
+    .section {
+        margin-bottom: 3rem;
+    }
+
+    .section h2 {
         font-size: 1.8rem;
         color: #667eea;
-        margin: 2.5rem 0 1rem 0;
+        margin-bottom: 1rem;
         padding-bottom: 0.5rem;
         border-bottom: 3px solid #667eea;
         font-weight: 600;
     }
 
-    .content h2:first-of-type {
-        margin-top: 0;
-    }
-
-    .content p {
+    .section p {
         margin: 1.2rem 0;
         font-size: 1.05rem;
         text-align: justify;
         color: #34495e;
+        line-height: 1.8;
     }
 
-    .content img {
+    .section img {
         width: 100%;
         max-width: 100%;
         height: auto;
@@ -95,56 +92,19 @@ def get_inline_css() -> str:
         transition: transform 0.3s ease, box-shadow 0.3s ease;
     }
 
-    .content img:hover {
+    .section img:hover {
         transform: translateY(-4px);
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
     }
 
-    .content ul, .content ol {
-        margin: 1.5rem 0 1.5rem 2rem;
-        font-size: 1.05rem;
-    }
-
-    .content li {
-        margin: 0.8rem 0;
-        color: #34495e;
-    }
-
-    .content li::marker {
-        color: #667eea;
-        font-weight: bold;
-    }
-
-    .content hr {
-        border: none;
-        height: 1px;
-        background: linear-gradient(to right, transparent, #ddd, transparent);
-        margin: 2.5rem 0;
-    }
-
-    .content code {
+    .summary {
         background: #f8f9fa;
-        padding: 0.2rem 0.5rem;
-        border-radius: 4px;
-        font-family: 'Monaco', 'Courier New', monospace;
-        font-size: 0.9rem;
-        color: #e83e8c;
-    }
-
-    .content pre {
-        background: #282c34;
-        color: #abb2bf;
         padding: 1.5rem;
+        border-left: 4px solid #667eea;
         border-radius: 8px;
-        overflow-x: auto;
-        margin: 1.5rem 0;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    }
-
-    .content pre code {
-        background: none;
-        padding: 0;
-        color: inherit;
+        margin: 2rem 0;
+        font-size: 1.1rem;
+        color: #555;
     }
 
     .footer {
@@ -179,16 +139,15 @@ def get_inline_css() -> str:
             padding: 2rem 1.5rem;
         }
 
-        .content h2 {
+        .section h2 {
             font-size: 1.5rem;
         }
 
-        .content p, .content li {
+        .section p {
             font-size: 1rem;
         }
     }
 
-    /* アニメーション */
     @keyframes fadeIn {
         from {
             opacity: 0;
@@ -200,24 +159,52 @@ def get_inline_css() -> str:
         }
     }
 
-    .content > * {
+    .section {
         animation: fadeIn 0.6s ease-out;
     }
     """
 
 
-def create_html_template(title: str, date: str, content_html: str) -> str:
-    """
-    HTMLテンプレートを作成
-    """
+def create_html_for_day(day_data, generated_images):
+    """1日分のブログHTMLを生成"""
 
+    title = day_data['title']
+    date = day_data.get('date', datetime.now().strftime("%Y-%m-%d"))
+    summary = day_data.get('summary', '')
+    sections = day_data.get('sections', [])
+
+    # 画像インデックスを作成
+    day_num = day_data['day']
+    image_map = {}
+    for img in generated_images:
+        if img['day'] == day_num:
+            image_map[img['section']] = img['filename']
+
+    # HTMLコンテンツを構築
+    content_html = f'<div class="summary">{summary}</div>\n'
+
+    for section in sections:
+        heading = section.get('heading', '無題セクション')
+        content = section.get('content', '')
+
+        content_html += f'<div class="section">\n'
+        content_html += f'  <h2>{heading}</h2>\n'
+
+        # 画像があれば追加
+        if section.get('image_needed') and heading in image_map:
+            filename = image_map[heading]
+            content_html += f'  <img src="images/{filename}" alt="{heading}の画像">\n'
+
+        content_html += f'  <p>{content}</p>\n'
+        content_html += f'</div>\n\n'
+
+    # 完全なHTMLドキュメントを作成
     html = f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="{title}">
-    <meta name="author" content="Blog Post Workflow">
+    <meta name="description" content="{summary}">
     <title>{title}</title>
     <style>
 {get_inline_css()}
@@ -236,7 +223,7 @@ def create_html_template(title: str, date: str, content_html: str) -> str:
 
         <div class="footer">
             <p>この記事をお読みいただきありがとうございました。</p>
-            <p class="generated-by">自動生成ワークフローで作成されました</p>
+            <p class="generated-by">🤖 自動生成ワークフローで作成されました</p>
         </div>
     </div>
 </body>
@@ -248,40 +235,54 @@ def create_html_template(title: str, date: str, content_html: str) -> str:
 def main():
     """メイン処理"""
 
-    # Markdownファイルを読み込み
-    try:
-        with open("output/article.md", "r", encoding="utf-8") as f:
-            md_content = f.read()
-    except FileNotFoundError:
-        print("エラー: output/article.md が見つかりません")
+    # カレンダーを読み込み
+    if not os.path.exists("output/blog_calendar.json"):
+        print("エラー: blog_calendar.json が見つかりません")
         exit(1)
 
-    # 記事構造JSONを読み込み（タイトルと日付を取得）
-    try:
-        with open("output/article_structure.json", "r", encoding="utf-8") as f:
-            article_structure = json.load(f)
-            title = article_structure['title']
-            date = article_structure['date']
-    except FileNotFoundError:
-        title = "ブログ記事"
-        date = datetime.now().strftime("%Y-%m-%d")
+    with open("output/blog_calendar.json", 'r', encoding='utf-8') as f:
+        calendar_data = json.load(f)
 
-    print("Markdown→HTML変換中...")
+    # 生成された画像情報を読み込み
+    generated_images = []
+    if os.path.exists("output/generated_images.json"):
+        with open("output/generated_images.json", 'r', encoding='utf-8') as f:
+            generated_images = json.load(f)
 
-    # Markdownを HTMLに変換
-    md = markdown.Markdown(extensions=['extra', 'codehilite', 'toc'])
-    content_html = md.convert(md_content)
+    print(f"ブログHTMLを生成中... ({len(calendar_data)}日分)")
 
-    # HTMLテンプレートに統合
-    html_output = create_html_template(title, date, content_html)
+    # 出力ディレクトリを作成
+    posts_dir = Path("posts")
+    posts_dir.mkdir(exist_ok=True)
 
-    # HTMLファイルとして保存
-    output_path = "output/article.html"
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html_output)
+    # 各日のHTMLを生成
+    for day_data in calendar_data:
+        day_num = day_data['day']
+        title = day_data['title']
 
-    print("✓ HTML変換が完了しました")
-    print(f"  - {output_path}")
+        print(f"  Day {day_num}: {title}")
+
+        # HTMLを生成
+        html_content = create_html_for_day(day_data, generated_images)
+
+        # ファイルとして保存
+        filename = f"day{day_num:02d}.html"
+        output_path = posts_dir / filename
+
+        with open(output_path, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+
+        # JSON形式でも保存（後で参照できるように）
+        json_filename = f"day{day_num:02d}.json"
+        json_path = posts_dir / json_filename
+
+        with open(json_path, 'w', encoding='utf-8') as f:
+            json.dump(day_data, f, ensure_ascii=False, indent=2)
+
+    print("\n" + "="*50)
+    print("✓ ブログHTMLの生成が完了しました")
+    print(f"  - posts/ ({len(calendar_data)}件)")
+    print("="*50)
 
 
 if __name__ == "__main__":

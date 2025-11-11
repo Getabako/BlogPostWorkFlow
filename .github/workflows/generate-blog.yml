@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       blog_prompt:
-        description: 'ブログ記事のプロンプト（どんな内容のブログを作りたいか記入してください）'
-        required: true
-        type: string
-      article_title:
-        description: '記事のタイトル（オプション：空欄の場合は自動生成）'
+        description: 'ブログ記事のテーマやプロンプト（オプション）'
         required: false
         type: string
+      num_days:
+        description: '生成する記事の日数'
+        required: true
+        type: number
+        default: 7
 
 jobs:
   generate-blog:
@@ -30,42 +31,69 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: ブログ記事内容生成
-        env:
-          BLOG_PROMPT: ${{ inputs.blog_prompt }}
-          ARTICLE_TITLE: ${{ inputs.article_title }}
+      - name: index.html解析
         run: |
-          python scripts/generate_article.py
+          if [ -f "index.html" ]; then
+            echo "index.htmlを解析します..."
+            python scripts/analyze_homepage.py
+          else
+            echo "⚠ index.htmlが見つかりません（スキップ）"
+          fi
 
-      - name: 画像プロンプト生成
+      - name: キャラクター特徴抽出
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python scripts/generate_image_prompts.py
+          if [ -d "character" ]; then
+            echo "キャラクター特徴を抽出します..."
+            python scripts/extract_character_features.py
+          else
+            echo "⚠ characterフォルダが見つかりません（スキップ）"
+            mkdir -p output
+            echo "[]" > output/characters.json
+          fi
+
+      - name: ブログカレンダー生成
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BLOG_PROMPT: ${{ inputs.blog_prompt }}
+          NUM_DAYS: ${{ inputs.num_days }}
+        run: |
+          echo "ブログカレンダーを生成します..."
+          python scripts/generate_blog_calendar.py
 
       - name: 画像生成
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python scripts/generate_images.py
+          echo "画像を生成します..."
+          python scripts/generate_blog_images.py
 
-      - name: HTML変換
+      - name: ブログHTML生成
         run: |
-          python scripts/convert_to_html.py
+          echo "ブログHTMLを生成します..."
+          python scripts/create_blog_html.py
 
       - name: 生成ファイルをアーティファクトとして保存
         uses: actions/upload-artifact@v4
         with:
-          name: blog-post-${{ github.run_number }}
+          name: blog-posts-${{ github.run_number }}
           path: |
-            output/*.md
-            output/*.html
-            output/images/*.png
+            output/
+            posts/
           retention-days: 30
 
-      - name: 結果をコミット（オプション）
-        if: github.event.inputs.commit_result == 'true'
+      - name: 生成結果サマリー
         run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add output/
-          git commit -m "🤖 自動生成: ブログ記事 #${{ github.run_number }}" || echo "変更なし"
-          git push
+          echo "## 🎉 ブログ記事生成完了" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📊 生成統計" >> $GITHUB_STEP_SUMMARY
+          echo "- 記事数: $(ls posts/*.html 2>/dev/null | wc -l)件" >> $GITHUB_STEP_SUMMARY
+          echo "- 画像数: $(ls output/images/*.png 2>/dev/null | wc -l)枚" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📁 生成ファイル" >> $GITHUB_STEP_SUMMARY
+          echo "- \`posts/\` - ブログHTMLファイル" >> $GITHUB_STEP_SUMMARY
+          echo "- \`output/images/\` - 生成された画像" >> $GITHUB_STEP_SUMMARY
+          echo "- \`output/blog_calendar.json\` - ブログカレンダー" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Artifactsから生成ファイルをダウンロードできます。" >> $GITHUB_STEP_SUMMARY
